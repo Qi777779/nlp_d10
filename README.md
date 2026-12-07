@@ -190,6 +190,43 @@ python -m nlp_final.cli evaluate \
 [examples/teammate_system.py](examples/teammate_system.py)，详细协作约定见
 [docs/team.md](docs/team.md)。组员应使用独立系统 ID 和独立输出目录。
 
+## B module: planning + hybrid retrieval
+
+B 模块（Planning & Retrieval）在 `src/b_planning_retrieval/`，两个组件互相独立，可单独开关：
+
+| 组件 | 开关 | 说明 |
+|---|---|---|
+| `Planner` | `--planner on/off` | 把问题拆成 1–3 个可独立检索的子问题；off / 模型说不拆 / JSON 解析失败都退回 `[question]` |
+| `HybridRetriever` | `--retriever dense/bm25/hybrid` | 向量（BGE+FAISS）与 BM25 两路，RRF 融合 |
+| 同上的选取策略 | `--select chunks/docs` | `chunks` 取前 K 个块（= A0 原样）；`docs` 按文章去重后再取 K 篇 |
+
+四组消融就是同一份代码换四个开关，均通过 `write_system_run` 输出到独立系统目录：
+
+```bash
+export HF_ENDPOINT=https://hf-mirror.com
+python examples/b_planning_retrieval.py --split smoke \
+    --planner off --retriever dense  --select chunks --fuse-k 20 --system-id b0-baseline-chunks
+python examples/b_planning_retrieval.py --split smoke \
+    --planner on  --retriever dense  --select chunks --fuse-k 20 --system-id b1-planning-on
+python examples/b_planning_retrieval.py --split smoke \
+    --planner off --retriever hybrid --select docs   --fuse-k 40 --system-id b2-hybrid
+python examples/b_planning_retrieval.py --split smoke \
+    --planner on  --retriever hybrid --select docs   --fuse-k 40 --system-id b3-hybrid-planning
+
+python -m nlp_final.cli evaluate \
+    --runs outputs/systems/b3-hybrid-planning/smoke.jsonl \
+    --output outputs/systems/b3-hybrid-planning/smoke.eval.jsonl --confirm-api-calls
+```
+
+要点：
+
+- `--planner off` 时输出与 classical `Pipeline`（A0）逐题一致，可用
+  `--split smoke` 生成 `outputs/baseline/smoke.jsonl` 后逐题比对 `hits[].passage.id`；
+- `--select docs` 时 `fuse_k` 必须显著大于 `top_k`，否则去重后凑不够 K 篇不同文章
+  （dev 180 上 `fuse_k=20` 比 `40` 低 7.4pp）；
+- Planner 每题一次模型调用（约 270 input token），Dev 180 上 p50 延迟由 1.9s 增至 3.6s；
+- 子问题、证据、组件耗时和系统错误全部写入 `Run.trace`，`Run.hits` 等于生成器实际看到的证据。
+
 ## Reproducibility and evaluation boundaries
 
 - Answer 只读取问题、完整回答和参考答案；
