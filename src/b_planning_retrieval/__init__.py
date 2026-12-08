@@ -1,14 +1,14 @@
-"""B 模块：Query Planning + Hybrid Retrieval（D10 Agentic RAG）。
+"""B module: query planning and hybrid retrieval (D10 Agentic RAG).
 
-入口：
+Entry points:
     from b_planning_retrieval import AgenticRAGSystem, HybridRetriever, Planner
 
-三个组件互相独立，可以单独开关，这是 B0–B3 四组消融的基础：
+The three components are independent and can be toggled separately; the B0-B3 ablation rests on this:
 
     HybridRetriever(mode="dense" | "bm25" | "hybrid",
                     select="chunks" | "docs")
-    Planner(enabled=True | False)          # 关闭时 plan() 原样返回 [question]
-    AgenticRAGSystem(...)                  # 把上面两个和 generator 串起来
+    Planner(enabled=True | False)          # disabled: plan() returns [question] unchanged
+    AgenticRAGSystem(...)                  # wires the two above together with a generator
 """
 from .planner import Planner, clean_subquestions, parse_plan
 from .providers import make_client, make_generator, settings

@@ -1,9 +1,9 @@
-"""B 模块的合规适配器：把 planning + hybrid retrieval 接成团队标准 JSONL。
+"""Team-protocol adapter for the B module: planning + hybrid retrieval as standard JSONL.
 
-这个文件**不是**给评测器看的，是给 `write_system_run` 用的：
-它负责按团队协议固定题目顺序、核对题目 ID、写 completed manifest 和 run_hash。
+This file is not for the evaluator; it is for `write_system_run`:
+it fixes question order, checks the ids, and writes the completed manifest and run_hash.
 
-四个消融组就是同一份代码换四个开关：
+The four ablation groups are the same code with four switches:
 
     python examples/b_planning_retrieval.py --split smoke \
         --planner off --retriever dense  --select chunks --system-id b0-planning-off
@@ -17,8 +17,8 @@
     python examples/b_planning_retrieval.py --split smoke \
         --planner on  --retriever hybrid --select docs   --system-id b3-hybrid-planning
 
-信息边界：本文件只从数据集里取 `id` 和 `query` 传进系统，
-`answer` / `evidence_list` / `question_type` 一律不进入 Planner、Retriever 或 Generator。
+Information boundary: only `id` and `query` are passed into the system;
+`answer` / `evidence_list` / `question_type` never reach Planner, Retriever or Generator.
 """
 from __future__ import annotations
 
@@ -34,13 +34,14 @@ from b_planning_retrieval.providers import make_generator  # noqa: E402
 from nlp_final.cli import generator_for, validate_index  # noqa: E402
 from nlp_final.config import resolve_path  # noqa: E402
 from nlp_final.data import load_questions  # noqa: E402
-from nlp_final.io import read_json  # noqa: E402
+from nlp_final.io import digest, read_json  # noqa: E402
+from nlp_final.prompts import PROMPT_VERSION, SYSTEM_PROMPT  # noqa: E402
 from nlp_final.retrieval import BGERetriever  # noqa: E402
 from nlp_final.team import team_config, write_system_run  # noqa: E402
 
 
 def build_config(args: argparse.Namespace) -> dict:
-    """从团队 Top-K 10 baseline 出发，显式覆盖本模块要改的字段。"""
+    """Start from the team Top-K 10 baseline and explicitly override what this module changes."""
     return team_config(
         {
             "system": args.system_id,
@@ -50,20 +51,23 @@ def build_config(args: argparse.Namespace) -> dict:
             "fuse_k": args.fuse_k,
             "k_rrf": args.k_rrf,
             "top_k": args.top_k,
+            # Only non-default variants enter the config, so default runs keep the historical config_hash
+            **({"prompt_variant": args.prompt_variant}
+               if args.prompt_variant != "default" else {}),
         }
     )
 
 
 async def main_async(args: argparse.Namespace) -> None:
     config = build_config(args)
-    validate_index(config)  # 索引和语料/切块参数不匹配就当场失败，别等到跑完才发现
+    validate_index(config)  # fail now if index/corpus/chunking disagree, not after a long run
 
     dense = BGERetriever.load(
         resolve_path(config["index"]),
         batch_size=config["batch_size"],
         device=config["device"],
     )
-    dense.encoder()  # 先把权重加载完，别让冷启动算进延迟
+    dense.encoder()  # load weights before timing so cold start is not counted as latency
 
     retriever = HybridRetriever(
         dense,
@@ -100,13 +104,18 @@ async def main_async(args: argparse.Namespace) -> None:
             config=config,
             split=args.split,
             metadata={
+                # C's runner uses these two to verify the upstream draft used the same generation prompt;
+                # without them checked_source rejects the file (Saved baseline provenance ...)
+                "generation_prompt_version": PROMPT_VERSION,
+                "generation_prompt_hash": digest(SYSTEM_PROMPT),
                 "module": "B: planning + hybrid retrieval",
                 "planner": args.planner,
                 "retrieval_mode": args.retriever,
                 "select": args.select,
+                "prompt_variant": args.prompt_variant,
             },
         )
-        print(f"写出 {target}")
+        print(f"wrote {target}")
     finally:
         for component in (planner, generator):
             closer = getattr(component, "aclose", None)
@@ -125,8 +134,14 @@ if __name__ == "__main__":
     parser.add_argument("--top-k", type=int, default=10)
     parser.add_argument("--system-id", default="b-hybrid-planning-v1")
     parser.add_argument(
+        "--prompt-variant",
+        default="default",
+        choices=("default", "concise"),
+        help="default = frozen baseline prompt; concise = one-sentence answers (see configs/prompt/)",
+    )
+    parser.add_argument(
         "--provider-override",
         action="store_true",
-        help="用 providers.make_generator 而不是 nlp_final 的 generator_for",
+        help="use providers.make_generator instead of nlp_final generator_for",
     )
     asyncio.run(main_async(parser.parse_args()))

@@ -1,12 +1,12 @@
 """
-b_system.py —— 把 plan → retrieve → generate 串成一条，产出 A 认得的 Run 对象。
+b_system.py - wire plan -> retrieve -> generate and emit a Run that A understands.
 
-它在流水线的位置：整个系统的总装。
-A 的 Pipeline 是「一次检索 + 一次生成」，这个类是「拆问题 + 多路检索 + 一次生成」。
+Where it sits in the pipeline: the assembly of the whole system.
+A's Pipeline is "one retrieval + one generation"; this class is "split + multi-route retrieval + one generation".
 
-两条硬规矩（不守就会有奇怪的报错）：
-  1. Run.hits 必须是**生成器真正看到的那几条**，display_id 和生成时用的编号必须对齐。
-  2. hits 里 passage.id 不能重复、display_id 不能重复，否则 Run 的校验直接抛错。
+Two hard rules (violating them yields strange errors):
+  1. Run.hits must be exactly what the generator saw, with matching display_id numbering.
+  2. passage.id and display_id must be unique inside hits, or Run validation raises.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from nlp_final.models import Hit, JsonObject, Run
 
 
 class AgenticRAGSystem:
-    """planner 开关 × retriever 策略，四个组共用这一个类。"""
+    """Planner switch x retriever strategy; all four groups share this single class."""
 
     def __init__(
         self,
@@ -40,8 +40,8 @@ class AgenticRAGSystem:
         self.fuse_k = fuse_k
         self.k_rrf = k_rrf
         self.select = select
-        # 团队协议要求：config_hash 必须是**完整公开配置**的哈希，
-        # 且要和 write_system_run 声明的配置一致，否则它会直接抛错拒绝写入。
+        # Team protocol: config_hash must hash the complete public config,
+        # and match what write_system_run declares, otherwise it refuses to write.
         self.config_hash = digest(self.config)
 
     async def run(self, question_id: str, question: str) -> Run:
@@ -53,7 +53,7 @@ class AgenticRAGSystem:
         stage_started = started
 
         try:
-            # ---------- ① 拆问题 ----------
+            # ---------- 1. split the question ----------
             subquestions = await self.planner.plan(question)
             timings[stage] = (time.perf_counter() - stage_started) * 1000
             trace["plan"] = {
@@ -61,7 +61,7 @@ class AgenticRAGSystem:
                 "subquestions": subquestions,
             }
 
-            # ---------- ② 每个子问题各检索一次 ----------
+            # ---------- 2. retrieve once per sub-question ----------
             stage, stage_started = "retrieval", time.perf_counter()
             boards: list[list[Hit]] = []
             for sub in subquestions:
@@ -74,14 +74,14 @@ class AgenticRAGSystem:
                 "merged": len(hits),
             }
 
-            # ---------- ③ 生成 ----------
+            # ---------- 3. generate ----------
             stage, stage_started = "generation", time.perf_counter()
             answer, trace["generation_usage"] = await self.generator.generate(question, list(hits))
             timings[stage] = (time.perf_counter() - stage_started) * 1000
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError("Final answer must be a nonempty string")
         except Exception as exc:
-            # 出错也要产出一个 Run，A 的评测器把空答案记作 system failure，不会静默丢题
+            # Still emit a Run on failure: A's evaluator records an empty answer as a system failure
             answer = ""
             timings[stage] = (time.perf_counter() - stage_started) * 1000
             trace["system_error"] = {
@@ -101,13 +101,13 @@ class AgenticRAGSystem:
             trace,
         )
 
-    # ---------- 多张榜单合成一张 ----------
+    # ---------- merge several boards into one ----------
     def merge_boards(self, boards: list[list[Hit]]) -> list[Hit]:
-        """1 张榜单且要块级选取时，原样返回 —— 这样 B0 与 A0 逐题一致。
+        """With one board and chunk-level selection, return it unchanged - this keeps B0 identical to A0.
 
-        多张榜单时用 RRF 合成：每个块的总分 = Σ 1/(k_rrf + 它在各榜单里的名次)。
-        只在某一张榜单出现的块不会因此吃亏（另一张榜不给它负分），
-        这正好符合"多个子问题各自找证据"的语义。
+        With several boards, fuse by RRF: total = sum of 1/(k_rrf + rank) across boards.
+        A chunk present on only one board is not penalised (the other board adds nothing),
+        which matches "each sub-question looks for its own evidence".
         """
         if len(boards) == 1 and self.select == "chunks":
             return [Hit(i, hit.passage, hit.score) for i, hit in enumerate(boards[0][: self.top_k], 1)]
