@@ -51,6 +51,9 @@ def build_config(args: argparse.Namespace) -> dict:
             "fuse_k": args.fuse_k,
             "k_rrf": args.k_rrf,
             "top_k": args.top_k,
+            # 只有非默认变体才写入配置，保证 default 运行的 config_hash 与历史一致
+            **({"prompt_variant": args.prompt_variant}
+               if args.prompt_variant != "default" else {}),
         }
     )
 
@@ -109,6 +112,7 @@ async def main_async(args: argparse.Namespace) -> None:
                 "planner": args.planner,
                 "retrieval_mode": args.retriever,
                 "select": args.select,
+                "prompt_variant": args.prompt_variant,
             },
         )
         print(f"写出 {target}")
@@ -129,6 +133,12 @@ if __name__ == "__main__":
     parser.add_argument("--k-rrf", type=int, default=10)
     parser.add_argument("--top-k", type=int, default=10)
     parser.add_argument("--system-id", default="b-hybrid-planning-v1")
+    parser.add_argument(
+        "--prompt-variant",
+        default="default",
+        choices=("default", "concise"),
+        help="default = 冻结基线 prompt；concise = 单句短答（见 configs/prompt/）",
+    )
     parser.add_argument(
         "--provider-override",
         action="store_true",
