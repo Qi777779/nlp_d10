@@ -199,6 +199,7 @@ B 模块（Planning & Retrieval）在 `src/b_planning_retrieval/`，两个组件
 | `Planner` | `--planner on/off` | 把问题拆成 1–3 个可独立检索的子问题；off / 模型说不拆 / JSON 解析失败都退回 `[question]` |
 | `HybridRetriever` | `--retriever dense/bm25/hybrid` | 向量（BGE+FAISS）与 BM25 两路，RRF 融合 |
 | 同上的选取策略 | `--select chunks/docs` | `chunks` 取前 K 个块（= A0 原样）；`docs` 按文章去重后再取 K 篇 |
+| 生成提示 | `--prompt-variant default/concise` | `default` 为冻结基线；`concise` 要求单句短答（见 `configs/prompt/`） |
 
 四组消融就是同一份代码换四个开关，均通过 `write_system_run` 输出到独立系统目录：
 
@@ -213,15 +214,29 @@ python examples/b_planning_retrieval.py --split smoke \
 python examples/b_planning_retrieval.py --split smoke \
     --planner on  --retriever hybrid --select docs   --fuse-k 40 --system-id b3-hybrid-planning
 
+# 格式轴：在任一组上叠加单句短答
+python examples/b_planning_retrieval.py --split smoke \
+    --planner on --retriever hybrid --select docs --fuse-k 40 \
+    --prompt-variant concise --system-id b3-concise
+
 python -m nlp_final.cli evaluate \
     --runs outputs/systems/b3-hybrid-planning/smoke.jsonl \
     --output outputs/systems/b3-hybrid-planning/smoke.eval.jsonl --confirm-api-calls
 ```
 
+纯生成侧（不经过 B 模块）也可以单独开这一档：
+
+```bash
+python -m nlp_final.cli generate --config configs/prompt/concise.yaml \
+    --split dev --output outputs/prompt/concise/dev.jsonl --confirm-api-calls
+```
+
 要点：
 
-- `--planner off` 时输出与 classical `Pipeline`（A0）逐题一致，可用
-  `--split smoke` 生成 `outputs/baseline/smoke.jsonl` 后逐题比对 `hits[].passage.id`；
+- `--planner off` 时输出与 classical `Pipeline`（A0）逐题一致：`verify_b0_equals_a0.py`
+  在 dev 180 上逐题比对 `hits[].passage.id`，结果 180/180 相同（无需 API 调用）；
+- `prompt_variant` 默认值不写入配置字典，因此 `configs/baseline.yaml`、
+  `configs/smoke/*` 的哈希与 `configs/experiment_freeze.json` 保持一致，A0 可复现；
 - `--select docs` 时 `fuse_k` 必须显著大于 `top_k`，否则去重后凑不够 K 篇不同文章
   （dev 180 上 `fuse_k=20` 比 `40` 低 7.4pp）；
 - Planner 每题一次模型调用（约 270 input token），Dev 180 上 p50 延迟由 1.9s 增至 3.6s；
