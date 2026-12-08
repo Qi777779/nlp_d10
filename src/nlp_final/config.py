@@ -97,9 +97,9 @@ def load_config(path: str | Path, *, evaluation: bool = False) -> dict[str, Any]
         for key in ("provider",):
             if key not in data:
                 result.pop(key, None)
-        # prompt_variant 默认值不写入配置字典：保持所有历史配置的哈希不变
-        # （冻结校验与 A 的 100 题验收都钉死了这些哈希）。
-        # 只有显式设为非默认值时，它才参与哈希，从而与 baseline 区分开。
+        # The default prompt_variant is omitted from the config dict so every historical hash stays put
+        # (the freeze check and A's 100-case acceptance pin those hashes).
+        # It only participates in hashing when explicitly set to a non-default value.
         if result.get("prompt_variant") == "default":
             result.pop("prompt_variant", None)
     return result
