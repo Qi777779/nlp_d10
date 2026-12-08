@@ -34,7 +34,8 @@ from b_planning_retrieval.providers import make_generator  # noqa: E402
 from nlp_final.cli import generator_for, validate_index  # noqa: E402
 from nlp_final.config import resolve_path  # noqa: E402
 from nlp_final.data import load_questions  # noqa: E402
-from nlp_final.io import read_json  # noqa: E402
+from nlp_final.io import digest, read_json  # noqa: E402
+from nlp_final.prompts import PROMPT_VERSION, SYSTEM_PROMPT  # noqa: E402
 from nlp_final.retrieval import BGERetriever  # noqa: E402
 from nlp_final.team import team_config, write_system_run  # noqa: E402
 
@@ -100,6 +101,10 @@ async def main_async(args: argparse.Namespace) -> None:
             config=config,
             split=args.split,
             metadata={
+                # C 组的 runner 用这两项核对"上游草稿是不是同一套生成 prompt"，
+                # 缺了它会被 checked_source 拒收（Saved baseline provenance ...）
+                "generation_prompt_version": PROMPT_VERSION,
+                "generation_prompt_hash": digest(SYSTEM_PROMPT),
                 "module": "B: planning + hybrid retrieval",
                 "planner": args.planner,
                 "retrieval_mode": args.retriever,
