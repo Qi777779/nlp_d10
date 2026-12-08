@@ -1,12 +1,12 @@
 """
-bm25.py —— 手写 BM25 关键词检索。
+bm25.py - hand-written BM25 keyword retrieval.
 
-它在流水线的位置：第 ③ 环「检索」的稀疏这一路。
-输入一句话，输出按相关度排序的文本块。不生成、不调模型、不花钱。
+Where it sits in the pipeline: the sparse half of stage 3, retrieval.
+Takes one question, returns text chunks ranked by relevance. No generation, no model calls, no cost.
 
-为什么自己写而不是装 rank_bm25：
-  BM25 的分数是由三件事相乘出来的，知道这三件事，你才知道为什么它和向量分数
-  不能直接相加（这就是后面必须用 RRF 按名次融合、而不是按分数加权的原因）。
+Why hand-write it instead of installing rank_bm25:
+  A BM25 score is a product of three factors; knowing them is what shows why it cannot be
+  added directly to a vector score (hence RRF over ranks later, not a weighted sum of scores).
 """
 from __future__ import annotations
 
@@ -14,23 +14,23 @@ import math
 import re
 from collections import Counter
 
-# 只保留英文字母和数字，其余全部当分隔符。
-# 例： "GPTQ's 4-bit" -> ['gptq', 's', '4', 'bit']
+# Keep only ASCII letters and digits; everything else acts as a separator.
+# e.g. "GPTQ's 4-bit" -> ['gptq', 's', '4', 'bit']
 TOKEN = re.compile(r"[a-z0-9]+")
 
 
 def tokenize(text: str) -> list[str]:
-    """英文按空格/标点切词 + 全部转小写。中文语料不能这样切，但本数据集是英文。"""
+    """Split English on spaces/punctuation and lowercase. Invalid for Chinese; this corpus is English."""
     return TOKEN.findall(text.lower())
 
 
 def doc_text(passage) -> str:
-    """索引里到底放什么文本。
+    """What text actually goes into the index.
 
-    不能只放正文：媒体名（The Verge / TechCrunch）和标题都不在 body 里，
-    而在 A 的 Passage.title / metadata.source 里。
-    只索引正文的话，查询里的 "The Verge" 在所有块里都是 tf=0 —— 白丢一批分数。
-    A 的 visible_text() 正好拼好了 "Title + Metadata(source, published_at) + 正文"。
+    The body alone is not enough: outlet names (The Verge / TechCrunch) and titles live in
+    A's Passage.title / metadata.source, not in the body.
+    Indexing only the body leaves "The Verge" at tf=0 in every chunk - free score discarded.
+    A's visible_text() already joins "Title + Metadata(source, published_at) + body".
     """
     return passage.visible_text() if hasattr(passage, "visible_text") else passage.text
 
@@ -38,24 +38,24 @@ def doc_text(passage) -> str:
 class BM25:
     def __init__(self, passages: list, k1: float = 1.5, b: float = 0.75) -> None:
         self.passages = passages
-        self.k1 = k1          # 词频饱和速度：tf 再大，得分也不会无限涨
-        self.b = b            # 长度归一化强度：0=不管长度，1=完全按长度惩罚
+        self.k1 = k1          # tf saturation: a larger tf cannot grow the score without bound
+        self.b = b            # length normalisation: 0 = ignore length, 1 = full penalty
         self.docs = [tokenize(doc_text(p)) for p in passages]
-        self.tf = [Counter(doc) for doc in self.docs]        # 每篇里每个词出现几次
+        self.tf = [Counter(doc) for doc in self.docs]        # term occurrences per document
         self.N = len(self.docs)
         self.avgdl = sum(len(d) for d in self.docs) / self.N
 
-        self.df: Counter = Counter()                         # 每个词出现在多少篇里
+        self.df: Counter = Counter()                         # documents containing each term
         for doc in self.docs:
-            self.df.update(set(doc))                         # set() 保证一篇只算一次
+            self.df.update(set(doc))                         # set() counts a document once
 
     def idf(self, term: str) -> float:
-        """逆文档频率：越罕见的词权重越高（GPTQ 高，the 接近 0）。"""
+        """Inverse document frequency: rarer terms weigh more (GPTQ high, "the" near zero)."""
         df = self.df.get(term, 0)
         return math.log(1 + (self.N - df + 0.5) / (df + 0.5))
 
     def score_terms(self, terms: list[str], i: int) -> float:
-        """给第 i 篇打一个分：对查询里每个词，算 idf × 词频饱和 × 长度惩罚。"""
+        """Score document i: for each query term, idf x saturated tf x length penalty."""
         score = 0.0
         dl = len(self.docs[i])
         for term in terms:
@@ -69,8 +69,8 @@ class BM25:
         return score
 
     def search(self, query: str, top_k: int) -> list[tuple[float, object]]:
-        """返回 [(分数, passage), ...]，按分数从高到低，取前 top_k 个。"""
-        terms = tokenize(query)                 # 只分词一次，别在循环里重复分
+        """Return [(score, passage), ...] sorted by score, truncated to top_k."""
+        terms = tokenize(query)                 # tokenise once, not inside the loop
         scored = [(self.score_terms(terms, i), i) for i in range(self.N)]
         scored.sort(key=lambda pair: pair[0], reverse=True)
         return [(s, self.passages[i]) for s, i in scored[:top_k]]
@@ -89,17 +89,17 @@ if __name__ == "__main__":
 
     meta = json.loads((INDEX / "metadata.json").read_text(encoding="utf-8"))
     passages = [Passage(**p) for p in meta["passages"]]
-    print(f"载入 {len(passages)} 个块")
+    print(f"loaded {len(passages)} chunks")
 
     started = time.perf_counter()
     bm25 = BM25(passages)
-    print(f"建索引耗时 {(time.perf_counter() - started):.2f} 秒")
-    print(f"平均每块 {bm25.avgdl:.0f} 个词，词表 {len(bm25.df)} 个词")
+    print(f"index built in {(time.perf_counter() - started):.2f} s")
+    print(f"avg {bm25.avgdl:.0f} terms per chunk, vocabulary {len(bm25.df)} terms")
 
     query = "cryptocurrency executive on trial for fraud reported by The Verge"
     started = time.perf_counter()
     results = bm25.search(query, 6)
-    print(f"\n查询：{query}")
-    print(f"检索耗时 {(time.perf_counter() - started) * 1000:.1f} 毫秒\n")
+    print(f"\nquery: {query}")
+    print(f"search took {(time.perf_counter() - started) * 1000:.1f} ms\n")
     for rank, (score, p) in enumerate(results, 1):
         print(f"{rank}. {score:6.2f}  {p.title[:70]}")

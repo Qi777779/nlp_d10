@@ -1,8 +1,9 @@
-"""B0 = A0 全量验收（dev 180）：只比检索证据，不调生成 API。
+"""Full B0 = A0 acceptance on dev 180: compare retrieval evidence only, no generation API.
 
-docx 里写着"关掉开关时，结果与 A0 逐题一致（写个小脚本对比 ID，这条必做）"。
-这里用仓库里的正式类（BGERetriever vs HybridRetriever(mode=dense, select=chunks)）
-对同一批 180 题分别检索，逐题比较 passage id 序列。
+The task spec requires "switching the module off reproduces A0 question by question
+(write a small script comparing IDs - this one is mandatory)".
+This script retrieves the same 180 questions with the shipped classes
+(BGERetriever vs HybridRetriever(mode=dense, select=chunks)) and compares passage id sequences.
 """
 import json
 import sys
@@ -34,7 +35,7 @@ for qid in ids:
     else:
         diff.append((qid, a, b))
 
-print(f"B0（HybridRetriever, mode=dense, select=chunks）vs A0（BGERetriever）")
-print(f"dev 180：逐题证据序列一致 {same}/{len(ids)} = {100*same/len(ids):.1f}%")
+print("B0 (HybridRetriever, mode=dense, select=chunks) vs A0 (BGERetriever)")
+print(f"dev 180: identical evidence sequence {same}/{len(ids)} = {100*same/len(ids):.1f}%")
 for qid, a, b in diff[:5]:
-    print(f"  差异 {qid}\n    A0: {a[:4]}\n    B0: {b[:4]}")
+    print(f"  diff {qid}\n    A0: {a[:4]}\n    B0: {b[:4]}")
