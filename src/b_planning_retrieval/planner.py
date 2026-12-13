@@ -11,6 +11,7 @@ Three behaviours are hard-coded because the ablation depends on them:
     parse failure -> fall back to [question], do not raise. Otherwise some questions become
                system_error, B1's pass rate collapses, and planning looks harmful.
 """
+
 from __future__ import annotations
 
 import json
@@ -58,11 +59,11 @@ def clean_subquestions(raw: Any, question: str, max_parts: int = 3) -> list[str]
     for item in raw:
         if not isinstance(item, str):
             continue
-        text = " ".join(item.split()).strip()          # collapse whitespace
-        if not text or len(text.split()) > 40:         # empty / >40 words means multi-intent again
+        text = " ".join(item.split()).strip()  # collapse whitespace
+        if not text or len(text.split()) > 40:  # empty / >40 words means multi-intent again
             continue
         key = text.casefold()
-        if key in seen or key == question.casefold():   # duplicate of itself
+        if key in seen or key == question.casefold():  # duplicate of itself
             continue
         seen.add(key)
         out.append(text)
@@ -96,7 +97,7 @@ class Planner:
         return self.client
 
     async def plan(self, question: str) -> list[str]:
-        if not self.enabled:                 # disabled: identical to A0
+        if not self.enabled:  # disabled: identical to A0
             return [question]
 
         try:
@@ -118,10 +119,10 @@ class Planner:
 
             payload = parse_plan(result.choices[0].message.content or "")
             if not payload.get("needs_decomposition"):
-                return [question]            # no split needed -> original, not the rewrite
+                return [question]  # no split needed -> original, not the rewrite
             return clean_subquestions(payload.get("sub_questions"), question, self.max_parts)
         except Exception:
-            self.stats["failures"] += 1       # any exception falls back so the run still completes
+            self.stats["failures"] += 1  # any exception falls back so the run still completes
             return [question]
 
     async def aclose(self) -> None:

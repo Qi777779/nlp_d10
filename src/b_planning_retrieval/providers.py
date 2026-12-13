@@ -15,6 +15,7 @@ Why this file exists:
   (Note: never hard-code a workspace-specific base_url. The standard endpoint
     https://dashscope.aliyuncs.com/compatible-mode/v1 works, as measured.)
 """
+
 from __future__ import annotations
 
 import os

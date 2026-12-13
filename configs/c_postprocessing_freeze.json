@@ -22,7 +22,7 @@
     "src/c_postprocessing/prompts.py": "6e0f4b3726a00db813a58cc83d2f87beec0d1383308e625da80807f1f47bf66d",
     "src/c_postprocessing/provider.py": "b576ec58487c28c46de254cecc76d0a33653425742d1a31ea41b0efa1aee6139",
     "src/c_postprocessing/report.py": "b0d8f5b666810f23b051b511085e4422a555e61464969b09b874697e367b890c",
-    "src/c_postprocessing/runner.py": "7d4d24d25e1837c90d7920d76ee7e279454f9991632019b563db5e3ca75b09bb",
+    "src/c_postprocessing/runner.py": "092c25ef803589b9b4e9c66bc14d00b9ecf1918a8a2bee8ef341324a370f5569",
     "src/c_postprocessing/__init__.py": "87b5dd3785d97c48aa5cdb620f95c1d2de5c565da624e76ef85aeff2525d7418",
     "configs/c_postprocessing_plan.json": "5eca3ebfa2f665b1b52e3fa16f7515574e9c758d2206b3b48bcc26378bd50088"
   },
@@ -68,5 +68,14 @@
   "baseline_freeze_sha256": "3c62ede3b325d60fd2dfcc3ca5de45d8e2bceaa4a02f3ea6b6cde43ad13d0683",
   "test_outputs_read_for_selection": false,
   "team_confirmation_source": "User confirmed all systems frozen in this chat before Test access",
-  "team_confirmation_at": "2026-12-07T14:50:44.034396+00:00"
+  "team_confirmation_at": "2026-12-07T14:50:44.034396+00:00",
+  "protocol_amendments": [
+    {
+      "date": "2026-12-09",
+      "file": "src/c_postprocessing/runner.py",
+      "reason": "checked_source must accept every registered generation prompt (default and concise); the previous hard-coded default hash rejected concise upstream drafts and copied the default hash into C's own manifests.",
+      "previous_sha256": "7d4d24d25e1837c90d7920d76ee7e279454f9991632019b563db5e3ca75b09bb",
+      "new_sha256": "092c25ef803589b9b4e9c66bc14d00b9ecf1918a8a2bee8ef341324a370f5569"
+    }
+  ]
 }

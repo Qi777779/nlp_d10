@@ -8,6 +8,7 @@ Two hard rules (violating them yields strange errors):
   1. Run.hits must be exactly what the generator saw, with matching display_id numbering.
   2. passage.id and display_id must be unique inside hits, or Run validation raises.
 """
+
 from __future__ import annotations
 
 import time
@@ -65,7 +66,9 @@ class AgenticRAGSystem:
             stage, stage_started = "retrieval", time.perf_counter()
             boards: list[list[Hit]] = []
             for sub in subquestions:
-                got = self.retriever.retrieve(sub, self.fuse_k if len(subquestions) > 1 else self.top_k)
+                got = self.retriever.retrieve(
+                    sub, self.fuse_k if len(subquestions) > 1 else self.top_k
+                )
                 boards.append(got)
             hits = self.merge_boards(boards)
             timings[stage] = (time.perf_counter() - stage_started) * 1000
@@ -110,7 +113,9 @@ class AgenticRAGSystem:
         which matches "each sub-question looks for its own evidence".
         """
         if len(boards) == 1 and self.select == "chunks":
-            return [Hit(i, hit.passage, hit.score) for i, hit in enumerate(boards[0][: self.top_k], 1)]
+            return [
+                Hit(i, hit.passage, hit.score) for i, hit in enumerate(boards[0][: self.top_k], 1)
+            ]
 
         scores: dict[str, float] = {}
         keep: dict[str, Any] = {}
@@ -126,7 +131,7 @@ class AgenticRAGSystem:
         for pid, score in ranked:
             passage = keep[pid]
             if self.select == "docs":
-                key = passage.id.rsplit("-c", 1)[0]      # doc-226-c896 -> doc-226
+                key = passage.id.rsplit("-c", 1)[0]  # doc-226-c896 -> doc-226
                 if key in seen_docs:
                     continue
                 seen_docs.add(key)

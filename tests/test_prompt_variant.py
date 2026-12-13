@@ -7,6 +7,7 @@ import pytest
 from nlp_final.config import load_config
 from nlp_final.io import digest
 from nlp_final.prompts import (
+    PROMPT_VARIANTS,
     SYSTEM_PROMPT,
     SYSTEM_PROMPT_CONCISE,
     prompt_version,
@@ -45,3 +46,20 @@ def test_concise_variant_is_recorded_in_config_dict():
     concise = load_config("configs/prompt/concise.yaml")
     assert concise["prompt_variant"] == "concise"
     assert digest(concise) != digest(load_config("configs/baseline.yaml"))
+
+
+def test_every_variant_has_a_distinct_version_and_hash():
+    """Manifests must be able to tell variants apart from the two recorded fields alone."""
+    versions = {prompt_version(v) for v in PROMPT_VARIANTS}
+    hashes = {digest(p) for p in PROMPT_VARIANTS.values()}
+    assert len(versions) == len(PROMPT_VARIANTS)
+    assert len(hashes) == len(PROMPT_VARIANTS)
+
+
+def test_c_upstream_check_accepts_every_registered_prompt():
+    """C must accept a concise draft; a hard-coded default hash used to reject it."""
+    from c_postprocessing.runner import ACCEPTED_PROMPT_HASHES
+
+    assert set(ACCEPTED_PROMPT_HASHES.values()) == set(PROMPT_VARIANTS)
+    for variant, prompt in PROMPT_VARIANTS.items():
+        assert ACCEPTED_PROMPT_HASHES[digest(prompt)] == variant

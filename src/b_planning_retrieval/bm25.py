@@ -8,6 +8,7 @@ Why hand-write it instead of installing rank_bm25:
   A BM25 score is a product of three factors; knowing them is what shows why it cannot be
   added directly to a vector score (hence RRF over ranks later, not a weighted sum of scores).
 """
+
 from __future__ import annotations
 
 import math
@@ -38,16 +39,16 @@ def doc_text(passage) -> str:
 class BM25:
     def __init__(self, passages: list, k1: float = 1.5, b: float = 0.75) -> None:
         self.passages = passages
-        self.k1 = k1          # tf saturation: a larger tf cannot grow the score without bound
-        self.b = b            # length normalisation: 0 = ignore length, 1 = full penalty
+        self.k1 = k1  # tf saturation: a larger tf cannot grow the score without bound
+        self.b = b  # length normalisation: 0 = ignore length, 1 = full penalty
         self.docs = [tokenize(doc_text(p)) for p in passages]
-        self.tf = [Counter(doc) for doc in self.docs]        # term occurrences per document
+        self.tf = [Counter(doc) for doc in self.docs]  # term occurrences per document
         self.N = len(self.docs)
         self.avgdl = sum(len(d) for d in self.docs) / self.N
 
-        self.df: Counter = Counter()                         # documents containing each term
+        self.df: Counter = Counter()  # documents containing each term
         for doc in self.docs:
-            self.df.update(set(doc))                         # set() counts a document once
+            self.df.update(set(doc))  # set() counts a document once
 
     def idf(self, term: str) -> float:
         """Inverse document frequency: rarer terms weigh more (GPTQ high, "the" near zero)."""
@@ -62,15 +63,15 @@ class BM25:
             tf = self.tf[i].get(term, 0)
             if tf == 0:
                 continue
-            saturation = tf * (self.k1 + 1) / (
-                tf + self.k1 * (1 - self.b + self.b * dl / self.avgdl)
+            saturation = (
+                tf * (self.k1 + 1) / (tf + self.k1 * (1 - self.b + self.b * dl / self.avgdl))
             )
             score += self.idf(term) * saturation
         return score
 
     def search(self, query: str, top_k: int) -> list[tuple[float, object]]:
         """Return [(score, passage), ...] sorted by score, truncated to top_k."""
-        terms = tokenize(query)                 # tokenise once, not inside the loop
+        terms = tokenize(query)  # tokenise once, not inside the loop
         scored = [(self.score_terms(terms, i), i) for i in range(self.N)]
         scored.sort(key=lambda pair: pair[0], reverse=True)
         return [(s, self.passages[i]) for s, i in scored[:top_k]]

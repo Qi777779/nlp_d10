@@ -20,6 +20,7 @@ The four ablation groups are the same code with four switches:
 Information boundary: only `id` and `query` are passed into the system;
 `answer` / `evidence_list` / `question_type` never reach Planner, Retriever or Generator.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -35,7 +36,7 @@ from nlp_final.cli import generator_for, validate_index  # noqa: E402
 from nlp_final.config import resolve_path  # noqa: E402
 from nlp_final.data import load_questions  # noqa: E402
 from nlp_final.io import digest, read_json  # noqa: E402
-from nlp_final.prompts import PROMPT_VERSION, SYSTEM_PROMPT  # noqa: E402
+from nlp_final.prompts import PROMPT_VARIANTS, prompt_version  # noqa: E402
 from nlp_final.retrieval import BGERetriever  # noqa: E402
 from nlp_final.team import team_config, write_system_run  # noqa: E402
 
@@ -52,8 +53,7 @@ def build_config(args: argparse.Namespace) -> dict:
             "k_rrf": args.k_rrf,
             "top_k": args.top_k,
             # Only non-default variants enter the config, so default runs keep the historical config_hash
-            **({"prompt_variant": args.prompt_variant}
-               if args.prompt_variant != "default" else {}),
+            **({"prompt_variant": args.prompt_variant} if args.prompt_variant != "default" else {}),
         }
     )
 
@@ -104,10 +104,10 @@ async def main_async(args: argparse.Namespace) -> None:
             config=config,
             split=args.split,
             metadata={
-                # C's runner uses these two to verify the upstream draft used the same generation prompt;
-                # without them checked_source rejects the file (Saved baseline provenance ...)
-                "generation_prompt_version": PROMPT_VERSION,
-                "generation_prompt_hash": digest(SYSTEM_PROMPT),
+                # C's runner uses these two to verify the upstream draft used a known generation
+                # prompt; records the variant actually used, not the default one.
+                "generation_prompt_version": prompt_version(args.prompt_variant),
+                "generation_prompt_hash": digest(PROMPT_VARIANTS[args.prompt_variant]),
                 "module": "B: planning + hybrid retrieval",
                 "planner": args.planner,
                 "retrieval_mode": args.retriever,

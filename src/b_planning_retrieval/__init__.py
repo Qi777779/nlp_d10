@@ -10,6 +10,7 @@ The three components are independent and can be toggled separately; the B0-B3 ab
     Planner(enabled=True | False)          # disabled: plan() returns [question] unchanged
     AgenticRAGSystem(...)                  # wires the two above together with a generator
 """
+
 from .planner import Planner, clean_subquestions, parse_plan
 from .providers import make_client, make_generator, settings
 from .retriever import HybridRetriever, doc_key

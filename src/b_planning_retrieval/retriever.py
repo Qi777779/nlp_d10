@@ -18,6 +18,7 @@ The interface must match A's Retriever Protocol:
     retrieve(question, top_k) -> list[Hit]
 so mode / select can only live in the constructor, never in the method signature.
 """
+
 from __future__ import annotations
 
 from nlp_final.models import Hit
@@ -33,11 +34,11 @@ def doc_key(passage) -> str:
 class HybridRetriever:
     def __init__(
         self,
-        dense,                   # A's BGERetriever (index already loaded)
-        mode: str = "hybrid",    # dense / bm25 / hybrid
+        dense,  # A's BGERetriever (index already loaded)
+        mode: str = "hybrid",  # dense / bm25 / hybrid
         select: str = "chunks",  # chunks / docs
-        fuse_k: int = 20,        # candidates taken from each route before fusion
-        k_rrf: int = 10,         # RRF smoothing constant (10 beat the default 60 on dev)
+        fuse_k: int = 20,  # candidates taken from each route before fusion
+        k_rrf: int = 10,  # RRF smoothing constant (10 beat the default 60 on dev)
         bm25_weight: float = 3.0,  # BM25 weight relative to dense (3 was best on dev)
     ) -> None:
         if mode not in ("dense", "bm25", "hybrid"):
@@ -45,7 +46,7 @@ class HybridRetriever:
         if select not in ("chunks", "docs"):
             raise ValueError(f"select must be chunks/docs, got {select!r}")
         self.dense = dense
-        self.passages = dense.passages      # reuse A's exact chunks; never re-split
+        self.passages = dense.passages  # reuse A's exact chunks; never re-split
         self.mode = mode
         self.select = select
         self.fuse_k = fuse_k
@@ -102,7 +103,7 @@ class HybridRetriever:
         chosen: list[Hit] = []
         if self.select == "chunks":
             chosen = hits[:top_k]
-        else:                                   # docs: at most one chunk per article
+        else:  # docs: at most one chunk per article
             seen: set[str] = set()
             for hit in hits:
                 key = doc_key(hit.passage)

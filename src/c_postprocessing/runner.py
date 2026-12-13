@@ -26,10 +26,14 @@ from nlp_final.freeze import verify_freeze
 from nlp_final.io import digest, file_digest, read_json, read_rows, write_json
 from nlp_final.judge import Judge
 from nlp_final.models import Run
-from nlp_final.prompts import SYSTEM_PROMPT
+from nlp_final.prompts import PROMPT_VARIANTS, prompt_version
 from nlp_final.team import team_config, write_system_run
 
 VARIANTS = {"c0": (False, False), "c1": (True, False), "c2": (False, True), "c3": (True, True)}
+
+# Any registered generation prompt is acceptable upstream; the variant is recovered from the hash
+# so a concise-prompt draft is not rejected as a "baseline provenance" mismatch.
+ACCEPTED_PROMPT_HASHES = {digest(prompt): variant for variant, prompt in PROMPT_VARIANTS.items()}
 
 
 def checked_source(path: Path, split: str):
@@ -43,9 +47,13 @@ def checked_source(path: Path, split: str):
         or [row["question_id"] for row in rows] != splits[split]
         or manifest.get("config_hash") != digest(manifest["config"])
         or manifest.get("split_hash") != digest(splits)
-        or manifest.get("generation_prompt_hash") != digest(SYSTEM_PROMPT)
     ):
         raise ValueError("Saved baseline provenance does not match the frozen split/prompt")
+    prompt_variant = ACCEPTED_PROMPT_HASHES.get(manifest.get("generation_prompt_hash"))
+    if prompt_variant is None:
+        raise ValueError("Upstream generation prompt is not a registered variant")
+    if manifest.get("generation_prompt_version") != prompt_version(prompt_variant):
+        raise ValueError("Upstream generation prompt version does not match its hash")
     baseline = load_config("configs/baseline.yaml")
     for key in baseline:
         if key in {"output", "top_k"}:
@@ -166,7 +174,7 @@ async def generate(args, rows, source_manifest, examples, budget):
                 metadata={
                     "source_manifest_hash": digest(source_manifest),
                     "upstream_run_hash": source_manifest["run_hash"],
-                    "generation_prompt_hash": digest(SYSTEM_PROMPT),
+                    "generation_prompt_hash": source_manifest["generation_prompt_hash"],
                     "generation_prompt_version": source_manifest["generation_prompt_version"],
                     "execution": "saved_evidence_replay",
                     "latency_method": "saved_upstream_plus_measured_c_stages",

@@ -37,7 +37,10 @@ class DeepSeekGenerator:
             max_tokens=self.config["max_tokens"],
             extra_body={"thinking": {"type": self.config["thinking"]}},
             messages=[
-                {"role": "system", "content": system_prompt(self.config.get("prompt_variant", "default"))},
+                {
+                    "role": "system",
+                    "content": system_prompt(self.config.get("prompt_variant", "default")),
+                },
                 {"role": "user", "content": f"Question: {question}\n\nPassages:\n{context}"},
             ],
         )
@@ -100,7 +103,10 @@ class QwenGenerator:
             max_tokens=self.config["max_tokens"],
             extra_body={"enable_thinking": False},
             messages=[
-                {"role": "system", "content": system_prompt(self.config.get("prompt_variant", "default"))},
+                {
+                    "role": "system",
+                    "content": system_prompt(self.config.get("prompt_variant", "default")),
+                },
                 {"role": "user", "content": f"Question: {question}\n\nPassages:\n{context}"},
             ],
         )
