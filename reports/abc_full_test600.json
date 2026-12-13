@@ -1,0 +1,76 @@
+{
+  "upstream": "b3-test-concise",
+  "split": "test",
+  "n": 600,
+  "judge": "deepseek-flash (d10-ragas-v1.5.3-final)",
+  "variants": {
+    "c0": {
+      "strict_pass": 313,
+      "answer_pass": 470,
+      "groundedness": [
+        336,
+        165
+      ],
+      "citation": [
+        312,
+        138
+      ]
+    },
+    "c1": {
+      "strict_pass": 295,
+      "answer_pass": 477,
+      "groundedness": [
+        321,
+        166
+      ],
+      "citation": [
+        308,
+        161
+      ]
+    },
+    "c2": {
+      "strict_pass": 309,
+      "answer_pass": 457,
+      "groundedness": [
+        324,
+        144
+      ],
+      "citation": [
+        309,
+        134
+      ]
+    },
+    "c3": {
+      "strict_pass": 293,
+      "answer_pass": 468,
+      "groundedness": [
+        316,
+        157
+      ],
+      "citation": [
+        305,
+        158
+      ]
+    }
+  },
+  "mcnemar_vs_c0": {
+    "c1": {
+      "up": 6,
+      "down": 24,
+      "net": -18,
+      "p": 0.0014
+    },
+    "c2": {
+      "up": 3,
+      "down": 7,
+      "net": -4,
+      "p": 0.3438
+    },
+    "c3": {
+      "up": 6,
+      "down": 26,
+      "net": -20,
+      "p": 0.0005
+    }
+  }
+}
