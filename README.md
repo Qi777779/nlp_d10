@@ -138,21 +138,45 @@ set -a && . ./.env && set +a
 
 # B0 = A0：全关
 python examples/b_planning_retrieval.py --split test --top-k 10 \
-    --planner off --retriever dense  --select chunks --fuse-k 20 --system-id b0-test-default
+    --planner off --retriever dense  --select chunks --fuse-k 20 \
+    --system-id b0-test-default --confirm-api-calls
 # B1：只开拆问题
 python examples/b_planning_retrieval.py --split test --top-k 10 \
-    --planner on  --retriever dense  --select chunks --fuse-k 20 --system-id b1-test-default
+    --planner on  --retriever dense  --select chunks --fuse-k 20 \
+    --system-id b1-test-default --confirm-api-calls
 # B2：只开混合检索 + 文档级去重
 python examples/b_planning_retrieval.py --split test --top-k 10 \
-    --planner off --retriever hybrid --select docs   --fuse-k 40 --system-id b2-test-default
+    --planner off --retriever hybrid --select docs   --fuse-k 40 \
+    --system-id b2-test-default --confirm-api-calls
 # B3：两者全开
 python examples/b_planning_retrieval.py --split test --top-k 10 \
-    --planner on  --retriever hybrid --select docs   --fuse-k 40 --system-id b3-test-default
-# 格式轴：在任一组上叠加单句短答
+    --planner on  --retriever hybrid --select docs   --fuse-k 40 \
+    --system-id b3-test-default --confirm-api-calls
+# B0 + 格式轴（只改输出格式，检索不动）
+python examples/b_planning_retrieval.py --split test --top-k 10 \
+    --planner off --retriever dense  --select chunks --fuse-k 20 \
+    --prompt-variant concise --system-id b0-test-concise --confirm-api-calls
+# B3 + 格式轴
 python examples/b_planning_retrieval.py --split test --top-k 10 \
     --planner on  --retriever hybrid --select docs   --fuse-k 40 \
-    --prompt-variant concise --system-id b3-test-concise
+    --prompt-variant concise --system-id b3-test-concise --confirm-api-calls
 ```
+
+六组的评测（与 A 的 evaluator 同口径，关闭判分缓存）：
+
+```bash
+for sid in b0-test-default b1-test-default b2-test-default \
+           b3-test-default b0-test-concise b3-test-concise; do
+  python -m nlp_final.cli evaluate \
+      --split test --disable-cache \
+      --runs outputs/systems/$sid/test.jsonl \
+      --output outputs/systems/$sid/test.eval.jsonl \
+      --confirm-api-calls
+done
+```
+
+`--confirm-api-calls` 是**所有付费命令的强制项**（生成、评测、C 的 generate/evaluate）；
+缺少它会直接报错退出，不会产生任何 API 调用。
 
 要点：
 
@@ -174,8 +198,9 @@ python -m c_postprocessing.runner evaluate --split test \
 ### 9.3 判分与指标汇总
 
 ```bash
-# 与 A 的 evaluate 同口径（cache_enabled=False）
-python -m nlp_final.cli evaluate --runs outputs/systems/b3-test-concise/test.jsonl \
+# 与 A 的 evaluate 同口径（--disable-cache），输出与上面循环一致
+python -m nlp_final.cli evaluate --split test --disable-cache \
+    --runs outputs/systems/b3-test-concise/test.jsonl \
     --output outputs/systems/b3-test-concise/test.eval.jsonl --confirm-api-calls
 
 # 生成统一指标表（严格通过 / Answer / G / Citation / Recall / 延迟）

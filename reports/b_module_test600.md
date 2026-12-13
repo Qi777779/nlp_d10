@@ -112,24 +112,24 @@ set -a && . ./.env && set +a
 
 # B0（= A0）：关掉全部开关
 python examples/b_planning_retrieval.py --split test --top-k 10 \
-    --planner off --retriever dense --select chunks --fuse-k 20 --system-id b0-test-default
+    --planner off --retriever dense --select chunks --fuse-k 20 --system-id b0-test-default --confirm-api-calls
 
 # B1：只开拆问题
 python examples/b_planning_retrieval.py --split test --top-k 10 \
-    --planner on --retriever dense --select chunks --fuse-k 20 --system-id b1-test-default
+    --planner on --retriever dense --select chunks --fuse-k 20 --system-id b1-test-default --confirm-api-calls
 
 # B2：只开混合检索（文档级）
 python examples/b_planning_retrieval.py --split test --top-k 10 \
-    --planner off --retriever hybrid --select docs --fuse-k 40 --system-id b2-test-default
+    --planner off --retriever hybrid --select docs --fuse-k 40 --system-id b2-test-default --confirm-api-calls
 
 # B3：两者全开
 python examples/b_planning_retrieval.py --split test --top-k 10 \
-    --planner on --retriever hybrid --select docs --fuse-k 40 --system-id b3-test-default
+    --planner on --retriever hybrid --select docs --fuse-k 40 --system-id b3-test-default --confirm-api-calls
 
 # 格式轴：在任一组上追加单句约束
 python examples/b_planning_retrieval.py --split test --top-k 10 \
     --planner on --retriever hybrid --select docs --fuse-k 40 \
-    --prompt-variant concise --system-id b3-test-concise
+    --prompt-variant concise --system-id b3-test-concise --confirm-api-calls
 
 # 判分（与 nlp_final.evaluation.evaluate 完全同口径）
 python -m nlp_final.cli evaluate --runs outputs/systems/b3-test-concise/test.jsonl \

@@ -144,4 +144,12 @@ if __name__ == "__main__":
         action="store_true",
         help="use providers.make_generator instead of nlp_final generator_for",
     )
-    asyncio.run(main_async(parser.parse_args()))
+    parser.add_argument(
+        "--confirm-api-calls",
+        action="store_true",
+        help="required: this command calls paid generation APIs",
+    )
+    args = parser.parse_args()
+    if not args.confirm_api_calls:
+        parser.error("--confirm-api-calls is required: this command calls paid generation APIs")
+    asyncio.run(main_async(args))

@@ -81,7 +81,7 @@ set -a && . ./.env && set +a
 # 1) 用 B 的最强系统生成上游草稿（已在 B 的 Test 600 矩阵中完成）
 python examples/b_planning_retrieval.py --split test --top-k 10 \
     --planner on --retriever hybrid --select docs --fuse-k 40 \
-    --prompt-variant concise --system-id b3-test-concise
+    --prompt-variant concise --system-id b3-test-concise --confirm-api-calls
 
 # 2) C 的四个变体（c0 = 空操作，用于对照）
 python -m c_postprocessing.runner generate --split test \

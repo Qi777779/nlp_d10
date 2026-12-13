@@ -26,36 +26,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # (label, run directory, evaluation file); B's evaluations live in the b_module workspace
 B_GROUPS = [
-    (
-        "B0 default",
-        "outputs/systems/b0-test-default",
-        "../b_module/outputs/eval_b0-test-default.jsonl",
-    ),
-    (
-        "B1 default",
-        "outputs/systems/b1-test-default",
-        "../b_module/outputs/eval_b1-test-default.jsonl",
-    ),
-    (
-        "B2 default",
-        "outputs/systems/b2-test-default",
-        "../b_module/outputs/eval_b2-test-default.jsonl",
-    ),
-    (
-        "B3 default",
-        "outputs/systems/b3-test-default",
-        "../b_module/outputs/eval_b3-test-default.jsonl",
-    ),
-    (
-        "B0 concise",
-        "outputs/systems/b0-test-concise",
-        "../b_module/outputs/eval_b0-test-concise.jsonl",
-    ),
-    (
-        "B3 concise",
-        "outputs/systems/b3-test-concise",
-        "../b_module/outputs/eval_b3-test-concise.jsonl",
-    ),
+    ("B0 default", "b0-test-default"),
+    ("B1 default", "b1-test-default"),
+    ("B2 default", "b2-test-default"),
+    ("B3 default", "b3-test-default"),
+    ("B0 concise", "b0-test-concise"),
+    ("B3 concise", "b3-test-concise"),
 ]
 
 ABC_VARIANTS = [
@@ -143,8 +119,9 @@ def main() -> None:
     print("### B module — Test 600\n")
     print(header)
     print(sep)
-    for label, rel, ev in B_GROUPS:
-        m = metrics(ROOT / ev, ROOT / f"{rel}/test.jsonl")
+    for label, system_id in B_GROUPS:
+        base = ROOT / "outputs" / "systems" / system_id
+        m = metrics(base / "test.eval.jsonl", base / "test.jsonl")
         result["b_module"][label] = m
         print(line(label, m))
 
