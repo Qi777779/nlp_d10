@@ -30,6 +30,7 @@ class BaselineConfig(BaseModel):
     max_tokens: int = Field(default=1536, gt=0)
     batch_size: int = Field(default=32, gt=0)
     device: Literal["auto", "cpu", "mps", "cuda"] = "auto"
+    prompt_variant: Literal["default", "concise"] = "default"
 
     @model_validator(mode="after")
     def check_overlap(self) -> BaselineConfig:
@@ -96,4 +97,9 @@ def load_config(path: str | Path, *, evaluation: bool = False) -> dict[str, Any]
         for key in ("provider",):
             if key not in data:
                 result.pop(key, None)
+        # The default prompt_variant is omitted from the config dict so every historical hash stays put
+        # (the freeze check and A's 100-case acceptance pin those hashes).
+        # It only participates in hashing when explicitly set to a non-default value.
+        if result.get("prompt_variant") == "default":
+            result.pop("prompt_variant", None)
     return result

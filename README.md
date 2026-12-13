@@ -1,69 +1,83 @@
-# Reproducible Classical RAG Baseline for MultiHop-RAG
+# Reproducible Agentic RAG for MultiHop-RAG（A + B + C）
 
-一个面向课程项目和多人协作的可复现 Classical RAG 基线。项目提供固定数据划分、
-FAISS 检索、带引用回答生成、独立 Judge 评测、人工可靠性验收，以及供组员扩展
-Retriever、Reranker、Planner、Critic 或完整 RAG System 的稳定接口。
+面向课程项目的可复现多跳问答系统：固定数据划分、FAISS 检索、带引用生成、独立 Judge 评测，
+以及在基线上叠加 **B（规划 + 混合检索）** 与 **C（critic + 引用修复）** 两个可独立开关的模块。
 
-当前正式链路为 **Qwen3.8-Flash Generator + DeepSeek Flash Judge**。生成 Prompt
-版本为 `baseline-cited-v3`，评测协议为 `d10-ragas-v1.5.3-final`。
+- Generator：`qwen3.8-flash`（DashScope，thinking disabled，temperature 0，max tokens 1536）
+- Judge：`deepseek-flash`（thinking disabled，temperature 0，max tokens 2048）
+- 评测协议：`d10-ragas-v1.5.3-final`（Ragas 0.4.4）
+- 生成提示：`baseline-cited-v3`（default）/ `baseline-cited-v3-concise`
 
-## Project status
+## 1. 系统架构
 
-| 阶段 | 用途 | 状态 |
-|---|---|---|
-| Smoke 20 | 检查数据、索引、生成、评测链路能否完整运行 | 完成 |
-| Judge acceptance 100 | 人工标签与两轮独立 Judge 的可靠性验收 | 完成并通过 |
-| Dev 180 | 只用于模块消融和参数选择 | Top-K 4/6/10 完成，选择 Top-K 10 |
-| Test 600 | 三个系统冻结后进行一次最终评测 | 尚未运行 |
+```text
+问题
+ ├─ A 基线：dense 检索（BGE + FAISS）→ 单次生成 → Judge
+ ├─ B 模块（可关）：Planner（拆 1–3 个子问题）× HybridRetriever（dense + BM25 + RRF，可文档级去重）
+ └─ C 模块（可关）：Critic（自我批评后决定是否改写）× CitationRepairer（补引用）
+        ↓
+     Run(jsonl) → Judge（answer / groundedness / citation）→ 严格综合通过
+```
 
-Smoke 是流程和接口检查，不承担参数选择。组员添加或修改模块后，应先在固定
-Smoke 20 上确认系统能生成完整、可评测的输出，再运行 Dev。组员配置默认继承
-Top-K 10 baseline；如实验需要修改，必须在模块配置中显式覆盖并由 manifest 记录。
-Test 结果只用于最终报告，不得用于调参或修改 Judge。
+| 模块 | 代码 | 开关 | 默认 |
+|---|---|---|---|
+| A 基线 | `src/nlp_final/` | — | 始终启用 |
+| B 规划检索 | `src/b_planning_retrieval/`、适配器 `examples/b_planning_retrieval.py` | `--planner`、`--retriever`、`--select` | B0（全关）= A0 |
+| C 后处理 | `src/c_postprocessing/`、入口 `python -m c_postprocessing.runner` | `--variants c0..c3` | c0（全关） |
 
-## Frozen baseline
+B0 全关时必须与 A0 逐题一致：`python verify_b0_equals_a0.py` 在 Dev 180 上逐题比对
+`hits[].passage.id`，结果 180/180 相同（不调用生成 API）。
+
+## 2. 冻结基线
 
 | 项目 | 设置 |
 |---|---|
 | 数据划分 | Smoke 20 / Dev 180 / Test 600；`data/splits.json` |
 | 检索 | BAAI/bge-base-en-v1.5 + FAISS IndexFlatIP |
 | 分块 | 256 BGE tokens，overlap 32 |
-| 最终 Top-K | 10，由固定 Dev 180 选择 |
-| Generator | qwen3.8-flash，thinking disabled，temperature 0，max tokens 1536 |
-| Judge | deepseek-flash，thinking disabled，temperature 0，max tokens 2048 |
-| 评测库 | Ragas 0.4.4 |
-| 冻结清单 | `configs/experiment_freeze.json` |
-
-冻结校验不会调用 API：
+| Top-K | 10（Smoke 为 6），由固定 Dev 180 选择 |
+| 冻结清单 | `configs/experiment_freeze.json`；C 侧另有 `configs/c_postprocessing_freeze.json` |
 
 ```bash
-python scripts/verify_experiment_freeze.py
+python scripts/verify_experiment_freeze.py   # 不调用 API
 ```
 
-该命令检查正式配置、Smoke/Dev 配置、Test 600 清单和公开生成 Prompt 的哈希。
-任何有意修改都应先在独立分支完成，并在全组确认后创建新的协议/冻结版本；不要
-直接覆盖现有冻结记录。
+该命令核对正式配置、Smoke/Dev 配置、Test 600 清单与生成提示哈希。任何有意修改都在独立分支完成，
+经全组确认后登记新的协议版本；协议性修复须在冻结文件里追加 `protocol_amendments` 说明原因。
 
-## Repository layout
+## 3. 实验状态
+
+| 阶段 | 用途 | 状态 |
+|---|---|---|
+| Smoke 20 | 链路与接口检查 | 完成 |
+| Judge acceptance 100 | 人工标签与两轮独立 Judge 的可靠性验收 | 完成并通过（Answer 99.00%、G 91.84%、C 90.70%） |
+| Dev 180 | 模块消融与参数选择（Top-K 4/6/10 → 10） | 完成 |
+| **Test 600** | 冻结后一次最终评测：B 六组 + C 四变体 | **完成**（见第 11 节） |
+
+Test 结果只用于最终报告，不得用于调参或修改 Judge。
+
+## 4. 仓库结构
 
 ```text
 .
-├── configs/                 # 基线、评测、Smoke、Dev 配置和冻结清单
-├── data/                    # 可提交的划分清单；raw/ 原始数据不提交
-├── docs/                    # 评测协议、实验流程和团队接口
-├── examples/                # 控制样例和组员系统接入示例
-├── reports/                 # 可提交的精简结果，不包含逐题模型输出
-├── reviews/                 # 可提交的选样与人工标签；盲审全文不提交
-├── scripts/                 # 冻结校验、划分和实验辅助脚本
-├── src/nlp_final/           # Python 包与稳定数据契约
-├── tests/                   # 不依赖 API、原始数据和历史输出的离线测试
-└── .github/workflows/       # GitHub Actions 离线质量检查
+├── configs/                  # 基线、评测、Smoke/Dev 配置、prompt 变体、冻结清单
+├── data/                     # 可提交的划分清单；raw/ 原始数据不提交
+├── docs/                     # 评测协议、实验流程、团队接口
+├── examples/                 # 组员系统接入示例（B 模块适配器）
+├── reports/                  # 可提交的精简结果（B、ABC 的 Test 600 报告）
+├── reviews/                  # 可提交的选样与人工标签
+├── scripts/                  # 冻结校验、指标汇总、实验辅助
+├── src/nlp_final/            # A：基线包与稳定数据契约
+├── src/b_planning_retrieval/ # B：Planner + HybridRetriever + 总装
+├── src/c_postprocessing/     # C：critic + citation repair
+├── tests/                    # 不依赖 API、原始数据和历史输出的离线测试
+└── .github/workflows/        # GitHub Actions 离线质量检查
 ```
 
-`outputs/`、`artifacts/`、`data/raw/`、`.env`、缓存和本地虚拟环境均被
-`.gitignore` 排除。GitHub 仓库只共享代码、配置、冻结划分、人工标签和精简报告。
+`outputs/`、`artifacts/`、`data/raw/`、`.env`、缓存和虚拟环境均被 `.gitignore` 排除。
+GitHub 只共享代码、配置、冻结划分、人工标签和精简报告。
 
-## Installation
+## 5. 安装
 
 推荐 Python 3.12：
 
@@ -75,22 +89,13 @@ python -m pip install -e '.[dev]'
 cp .env.example .env
 ```
 
-在本地 `.env` 中填写 `DASHSCOPE_API_KEY`、与其地域和业务空间匹配的
-`DASHSCOPE_BASE_URL`，以及 `DEEPSEEK_API_KEY`。不要把密钥写入代码、配置、
-日志、Issue 或提交记录。
+在本地 `.env` 中填写 `DASHSCOPE_API_KEY`、`DASHSCOPE_BASE_URL`、`DEEPSEEK_API_KEY`。
+不要把密钥写入代码、配置、日志、Issue 或提交记录。
 
-将官方 MultiHop-RAG 文件分别放到：
+官方 MultiHop-RAG 文件分别放到 `data/raw/MultiHopRAG.json` 与 `data/raw/corpus.json`，
+要求见 [data/README.md](data/README.md)。
 
-```text
-data/raw/MultiHopRAG.json
-data/raw/corpus.json
-```
-
-数据要求和划分说明见 [data/README.md](data/README.md)。
-
-## Offline verification
-
-推送前运行：
+## 6. 离线校验（CI 同款四项）
 
 ```bash
 ruff check src tests scripts examples
@@ -99,111 +104,176 @@ pytest -q
 python scripts/verify_experiment_freeze.py
 ```
 
-CI 执行相同的离线检查，不读取 API Key，不下载原始数据，也不运行付费实验。
+CI 执行完全相同的四项检查，不读取 API Key、不下载原始数据、不运行付费实验。
 
-## Build the local index
-
-每位组员使用相同语料和冻结配置在本地构建索引：
+## 7. 建索引
 
 ```bash
 python -m nlp_final.cli index --config configs/baseline.yaml
 ```
 
-索引构建完成后不会被静默覆盖。生成命令还会核对语料、索引文件和关键配置哈希。
+索引构建完成后不会被静默覆盖；生成命令还会核对语料、索引文件和关键配置哈希。
 
-## Experiment workflow
+## 8. 生成提示版本
 
-### 1. Smoke 20
+| 变体 | 版本标签 | 选择方式 | 说明 |
+|---|---|---|---|
+| `default` | `baseline-cited-v3` | 缺省 | 冻结基线，`SYSTEM_PROMPT` 字节级不变 |
+| `concise` | `baseline-cited-v3-concise` | `--prompt-variant concise` 或 `configs/prompt/concise.yaml` | 追加"单句、≤120 字符"约束 |
 
-Smoke 用于确认完整流程能够运行。现有 Smoke 配置与验收阶段使用相同的生成设置；
-它不用于选择最终 Top-K，也不要求与 Dev 选出的 Top-K 10 相同。
+- 两个变体由 `src/nlp_final/prompts.py` 提供，取用 `system_prompt(variant)` / `prompt_version(variant)`。
+- 每次运行在 manifest 中写入**实际使用**的 `generation_prompt_version` 与 `generation_prompt_hash`；
+  B 的适配器与 C 的 runner 都按变体记录，不再写死默认 prompt。
+- C 的上游校验接受任一已登记变体（`c_postprocessing.runner.ACCEPTED_PROMPT_HASHES`），
+  并校验版本与哈希自洽，因此 concise 草稿可正常进入 C，不会被误判为"基线上游"。
+- `prompt_variant` 的默认值不写入配置字典，保证 `configs/baseline.yaml` 与历史冻结哈希不变。
 
-```bash
-python -m nlp_final.cli generate \
-  --config configs/smoke/qwen38flash.yaml \
-  --split smoke \
-  --confirm-api-calls
+## 9. 实验配置与复现命令
 
-python -m nlp_final.cli evaluate \
-  --config configs/evaluation.yaml \
-  --split smoke \
-  --runs outputs/generator_comparison/qwen38flash/smoke.jsonl \
-  --output outputs/generator_comparison/evaluation/qwen38flash_smoke.jsonl \
-  --disable-cache \
-  --confirm-api-calls
-```
-
-所有付费命令都要求显式提供 `--confirm-api-calls`，输出路径已存在时程序拒绝覆盖。
-
-### 2. Judge acceptance 100
-
-人工标签和两轮 Judge 结果已经冻结。Answer 两轮人机一致率均为 99.00%，
-Groundedness 均为 91.84%，Citation Correctness 均为 90.70%，通过当前 90%
-验收标准。该批次已经揭盲，不能再次用于独立验收、调参或修改 evaluator。
-
-### 3. Dev 180
-
-| Top-K | 严格综合通过 | Answer PASS | Gold Evidence Recall@K |
-|---:|---:|---:|---:|
-| 4 | 33/180 | 76/180 | 43.97% |
-| 6 | 38/180 | 88/180 | 48.69% |
-| 10 | 39/180 | 104/180 | 57.60% |
-
-按预先规定的规则选择 Top-K 10。完整精简结果及运行哈希见
-[reports/current_results.md](reports/current_results.md)和
-`reports/dev_topk_ablation_latest.json`。
-
-### 4. Test 600
-
-只有在所有组员系统、Prompt、配置和模块接口冻结后才能运行。三个系统必须使用
-相同的 Test ID 和顺序，并写入不同输出目录。基线命令为：
+### 9.1 B 模块六组（Test 600）
 
 ```bash
-python -m nlp_final.cli generate \
-  --config configs/baseline.yaml \
-  --split test \
-  --confirm-api-calls
+export PYTHONPATH=src
+set -a && . ./.env && set +a
 
-python -m nlp_final.cli evaluate \
-  --config configs/evaluation.yaml \
-  --split test \
-  --runs outputs/generator_comparison/qwen38flash/test.jsonl \
-  --output outputs/generator_comparison/evaluation/qwen38flash_test.jsonl \
-  --disable-cache \
-  --confirm-api-calls
+# B0 = A0：全关
+python examples/b_planning_retrieval.py --split test --top-k 10 \
+    --planner off --retriever dense  --select chunks --fuse-k 20 --system-id b0-test-default
+# B1：只开拆问题
+python examples/b_planning_retrieval.py --split test --top-k 10 \
+    --planner on  --retriever dense  --select chunks --fuse-k 20 --system-id b1-test-default
+# B2：只开混合检索 + 文档级去重
+python examples/b_planning_retrieval.py --split test --top-k 10 \
+    --planner off --retriever hybrid --select docs   --fuse-k 40 --system-id b2-test-default
+# B3：两者全开
+python examples/b_planning_retrieval.py --split test --top-k 10 \
+    --planner on  --retriever hybrid --select docs   --fuse-k 40 --system-id b3-test-default
+# 格式轴：在任一组上叠加单句短答
+python examples/b_planning_retrieval.py --split test --top-k 10 \
+    --planner on  --retriever hybrid --select docs   --fuse-k 40 \
+    --prompt-variant concise --system-id b3-test-concise
 ```
 
-## Extending the baseline
+要点：
 
-公共契约位于 `src/nlp_final/interfaces.py` 和 `src/nlp_final/models.py`：
+- `--select docs` 时 `fuse_k` 必须显著大于 `top_k`（40 vs 10），否则去重后凑不够 10 篇不同文章
+  （Dev 180 上 `fuse_k=20` 比 40 低 7.4pp）；
+- 子问题、证据、组件耗时与系统错误全部写入 `Run.trace`，`Run.hits` 等于生成器实际看到的证据。
 
-- 替换单个模块时，实现 `Retriever`、`Reranker`、`Planner`、`Critic` 或
-  `CitationRepairer`；
-- 替换完整工作流时，实现 `RAGSystem.run(question_id, question) -> Run`；
+### 9.2 C 四变体（Test 600，上游为 B3 + concise）
+
+```bash
+python -m c_postprocessing.runner generate --split test \
+    --source outputs/systems/b3-test-concise/test.jsonl \
+    --variants c0 c1 c2 c3 --concurrency 4 --confirm-api-calls
+
+python -m c_postprocessing.runner evaluate --split test \
+    --variants c0 c1 c2 c3 --concurrency 3 --confirm-api-calls
+```
+
+### 9.3 判分与指标汇总
+
+```bash
+# 与 A 的 evaluate 同口径（cache_enabled=False）
+python -m nlp_final.cli evaluate --runs outputs/systems/b3-test-concise/test.jsonl \
+    --output outputs/systems/b3-test-concise/test.eval.jsonl --confirm-api-calls
+
+# 生成统一指标表（严格通过 / Answer / G / Citation / Recall / 延迟）
+python scripts/report_final_metrics.py --json reports/final_metrics_test600.json
+```
+
+所有付费命令都要求显式 `--confirm-api-calls`；输出路径已存在时程序拒绝覆盖。
+
+## 10. 评测口径
+
+| 指标 | 定义 | 分母 |
+|---|---|---|
+| 严格通过 | `answer` ∧ `groundedness` ∧ `citation_pass` | 全部 600（未判定计入分母） |
+| Answer | 与参考答案一致（结构化判分） | 600 |
+| Groundedness | 每条论断都有引用支撑，要求 score == 1.0 | PASS + FAIL（排除 N/A、UNRESOLVED） |
+| Citation Pass | validity ∧ correctness ∧ completeness | PASS + FAIL（排除 N/A、UNRESOLVED） |
+| Citation Correctness | 仅引用正确性（诊断指标，**不等于** Citation Pass） | PASS + FAIL |
+| Evidence Recall@10 | 命中 gold 证据文档的比例（纯规则，无判分器） | 600 |
+| 延迟 | 每题端到端耗时（检索 + 生成；C 组含后处理） | 600 |
+
+- **Citation 统一口径**：严格门禁用 `citation_pass`；若同时给出 `citation_correctness`，
+  必须标明它是单项诊断指标，不能与 Citation Pass 混用。
+- **判分缓存**：B 的六组走 `nlp_final.evaluation`（`cache_enabled=False`，每次真实调用）；
+  C 的四变体走 `c_postprocessing.runner`（`cache_enabled=True`，共享 `artifacts/judge.sqlite3`）。
+  两处状态在报告中分别注明。
+
+## 11. 最终结果（Test 600，每组 600 题全跑）
+
+### 11.1 B 模块
+
+| 组 | 严格通过 | Answer | Groundedness | Citation Pass | Citation Correctness | Recall@10 | 延迟 Mean / P50 / P95 (ms) | 未判定 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| B0 default | 142 (23.7%) | 352 | 176/363 (48.5%) | 85/364 (23.4%) | 149/326 (45.7%) | 57.0% | 2041 / 1840 / 3386 | 1 |
+| B1 default | 161 (26.8%) | 375 | 198/388 (51.0%) | 102/390 (26.2%) | 182/373 (48.8%) | 62.1% | 3904 / 3671 / 5222 | 2 |
+| B2 default | 187 (31.2%) | 431 | 237/436 (54.4%) | 133/438 (30.4%) | 219/417 (52.5%) | 85.7% | 2150 / 2038 / 3275 | 2 |
+| B3 default | 185 (30.8%) | 433 | 223/444 (50.2%) | 125/448 (27.9%) | 211/425 (49.6%) | 86.1% | 4067 / 3705 / 5712 | 4 |
+| B0 concise | 260 (43.3%) | 408 | 299/448 (66.7%) | 226/448 (50.4%) | 226/327 (69.1%) | 57.0% | 1793 / 1581 / 2177 | 0 |
+| **B3 concise** | **311 (51.8%)** | 467 | 335/501 (66.9%) | 319/501 (63.7%) | 319/450 (70.9%) | 85.5% | 3478 / 3292 / 4162 | 0 |
+
+McNemar 配对（vs B0）：B1 +19（p=0.032）、B2 +45（p<0.0001）、B3 +43（p<0.0001）、
+B0c +118（p<0.0001）、B3c +126（p<0.0001）。
+
+### 11.2 A + B + C 全链路（上游 B3 + concise）
+
+| 变体 | 严格通过 | Answer | Groundedness | Citation Pass | Citation Correctness | Recall@10 | 延迟 Mean / P50 / P95 (ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| c0（全关） | **313 (52.2%)** | 470 | 336/501 (67.1%) | 312/501 (62.3%) | 312/450 (69.3%) | 85.5% | 3478 / 3292 / 4162 |
+| c1（critic） | 295 (49.2%) | 477 | 321/487 (65.9%) | 289/487 (59.3%) | 308/469 (65.7%) | 85.5% | 5372 / 5119 / 6593 |
+| c2（citation repair） | 309 (51.5%) | 457 | 324/468 (69.2%) | 308/468 (65.8%) | 309/443 (69.8%) | 85.5% | 4929 / 4963 / 6041 |
+| c3（critic + repair） | 293 (48.8%) | 468 | 316/473 (66.8%) | 287/473 (60.7%) | 305/463 (65.9%) | 85.5% | 6762 / 6733 / 8738 |
+
+McNemar 配对（vs c0）：c1 −18（p=0.0014）、c2 −4（p=0.34）、c3 −20（p=0.0005）。
+
+## 12. 结果解读
+
+1. **混合检索 + 文档级去重是最大且最稳的收益**（+45，p<0.0001）。根因是粒度错配：评测按文档算，
+   而 top-10 块平均只覆盖 2.9 篇不同文章；改按文档去重后 Recall 57% → 86%。
+2. **拆问题与混合检索是替代关系，不是叠加关系**：弱检索下 +19（p=0.032），强检索下再加 −2（p=0.91）。
+3. **输出格式对齐的收益约为检索改进的 2.5 倍**（B0→B0c +118、B3→B3c +126），两轴正交互。
+4. **C 的后处理在强上游上是负收益**：c0 313 → c3 293（p=0.0005）。Answer 通过数反而上升（470→477），
+   但论断变多使 groundedness 下降，在"每条论断都要有支撑"的口径下整题更容易挂；
+   同一模块在 A0 基线上是 +5（126→131），说明其有效性依赖上游强度。提交系统因此采用 **c0**：
+   C 代码保留、默认关闭。
+5. **延迟**：hybrid 单次检索不慢于 dense（B2 2150 ms vs B0 2041 ms），但 planner 每题多 1–3 次模型调用，
+   把 B3 推到 4067 ms；C 的 critic 进一步升到 5372–6762 ms。这是"收益 vs 延迟"的量化依据。
+
+## 13. 扩展基线
+
+公共契约位于 `src/nlp_final/interfaces.py` 与 `src/nlp_final/models.py`：
+
+- 替换单个模块时实现 `Retriever`、`Reranker`、`Planner`、`Critic` 或 `CitationRepairer`；
+- 替换完整工作流时实现 `RAGSystem.run(question_id, question) -> Run`；
 - 最终生成器实际看到的全部证据必须写入 `Run.hits`；
-- Gold answer 和 Gold evidence 不得进入检索、规划、生成、批评或修复模块；
-- 每道题都必须保留一行输出，系统错误写入 `trace.system_error`，不能静默删除。
+- Gold answer 与 Gold evidence 不得进入检索、规划、生成、批评或修复模块；
+- 每道题都要保留一行输出，系统错误写入 `trace.system_error`，不能静默删除。
 
-`nlp_final.team.team_config` 默认继承 Top-K 10 baseline，并允许通过模块配置显式
-覆盖；`write_system_run` 核对 Smoke/Dev/Test 的完整 ID 和顺序，并生成 evaluator
-可直接读取的 JSONL 和 manifest。最小示例见
-[examples/teammate_system.py](examples/teammate_system.py)，详细协作约定见
-[docs/team.md](docs/team.md)。组员应使用独立系统 ID 和独立输出目录。
+`nlp_final.team.team_config` 默认继承 Top-K 10 baseline，并允许模块配置显式覆盖；
+`write_system_run` 核对 Smoke/Dev/Test 的完整 ID 与顺序，并生成 evaluator 可直接读取的
+JSONL 与 manifest。最小示例见 [examples/teammate_system.py](examples/teammate_system.py)，
+协作约定见 [docs/team.md](docs/team.md)。
 
-## Reproducibility and evaluation boundaries
+## 14. 边界与限制
 
-- Answer 只读取问题、完整回答和参考答案；
-- Groundedness 只读取回答和生成器实际看到的完整证据；
-- Citation Correctness 只读取对应句子引用的证据子集；
-- evaluator 不读取组员模块内部状态；
-- manifest 记录题目顺序、配置哈希、Prompt 哈希和输出哈希；
-- Test 600 保留原 Test 300 的 ID 和顺序，再以固定种子分层加入 300 题。
+- 判分器重判同一批答案的严格结论一致率约 97%（翻转 2–3%），生成采样亦有 ±4 题量级波动，
+  因此 1–2 题的差异不解读为模块效果；
+- B0（142/600）与历史 A0 基线（126/600）配置相同，16 题差距来自两次运行的波动；
+- Groundedness / Citation 的分母排除拒答与未判定，读数必须与 Answer 一起看；
+- 所有数字为自动判分结果，未经人工逐题复核；
+- Answer 只读问题、完整回答与参考答案；Groundedness 只读回答与生成器实际看到的证据；
+  Citation 只读被引用句子的证据子集；evaluator 不读取模块内部状态；
+- Test 600 保留原 Test 300 的 ID 与顺序，再以固定种子分层加入 300 题。
 
-完整指标定义见 [docs/protocol.md](docs/protocol.md)，实验阶段和冻结规则见
+完整指标定义见 [docs/protocol.md](docs/protocol.md)，实验阶段与冻结规则见
 [docs/experiment_workflow.md](docs/experiment_workflow.md)。
 
-## Collaboration
+## 15. 协作
 
-建议每个模块使用独立分支，并通过 Pull Request 合并。PR 至少应说明：改动模块、
-系统 ID、使用的 split/config、Smoke 状态、离线测试状态，以及是否影响冻结文件。
-不要提交原始数据、索引、逐题输出、API 缓存或密钥。
+- 不直接改 `main`：在独立分支提交，通过离线四项校验与组内确认后合并；
+- 冻结记录不得随意覆盖，协议性修复须在同一文件内登记 `protocol_amendments`；
+- 结果文件只提交精简报告（`reports/`），逐题输出留在本地 `outputs/`；
+- 不提交原始数据、索引、逐题输出、API 缓存或密钥。

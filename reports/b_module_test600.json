@@ -1,0 +1,105 @@
+{
+  "protocol": "d10-ragas-v1.5.3-final",
+  "split": "test",
+  "split_size": 600,
+  "generator": "qwen3.8-flash",
+  "judge": "deepseek-flash",
+  "groups": {
+    "B0": {
+      "system_id": "b0-test-default",
+      "n": 600,
+      "strict_pass": 142,
+      "answer_pass": 352,
+      "groundedness": [
+        176,
+        187
+      ],
+      "citation": [
+        149,
+        177
+      ],
+      "unresolved": 1,
+      "recall": 57.0
+    },
+    "B1": {
+      "system_id": "b1-test-default",
+      "n": 600,
+      "strict_pass": 161,
+      "answer_pass": 375,
+      "groundedness": [
+        198,
+        190
+      ],
+      "citation": [
+        182,
+        191
+      ],
+      "unresolved": 2,
+      "recall": 62.1
+    },
+    "B2": {
+      "system_id": "b2-test-default",
+      "n": 600,
+      "strict_pass": 187,
+      "answer_pass": 431,
+      "groundedness": [
+        237,
+        199
+      ],
+      "citation": [
+        219,
+        198
+      ],
+      "unresolved": 2,
+      "recall": 85.7
+    },
+    "B3": {
+      "system_id": "b3-test-default",
+      "n": 600,
+      "strict_pass": 185,
+      "answer_pass": 433,
+      "groundedness": [
+        223,
+        221
+      ],
+      "citation": [
+        211,
+        214
+      ],
+      "unresolved": 4,
+      "recall": 86.1
+    },
+    "B0c": {
+      "system_id": "b0-test-concise",
+      "n": 600,
+      "strict_pass": 260,
+      "answer_pass": 408,
+      "groundedness": [
+        299,
+        149
+      ],
+      "citation": [
+        226,
+        101
+      ],
+      "unresolved": 0,
+      "recall": 57.0
+    },
+    "B3c": {
+      "system_id": "b3-test-concise",
+      "n": 600,
+      "strict_pass": 311,
+      "answer_pass": 467,
+      "groundedness": [
+        335,
+        166
+      ],
+      "citation": [
+        319,
+        131
+      ],
+      "unresolved": 0,
+      "recall": 85.5
+    }
+  }
+}

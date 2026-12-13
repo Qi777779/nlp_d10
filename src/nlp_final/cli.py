@@ -23,7 +23,7 @@ from nlp_final.io import digest, file_digest, read_json, read_rows, write_json
 from nlp_final.judge import Judge
 from nlp_final.models import JsonObject, Run
 from nlp_final.pipeline import Pipeline
-from nlp_final.prompts import PROMPT_VERSION, SYSTEM_PROMPT
+from nlp_final.prompts import prompt_version, system_prompt
 from nlp_final.retrieval import BGERetriever
 
 
@@ -45,8 +45,9 @@ def manifest(config: JsonObject) -> JsonObject:
                 "torch",
             )
         },
-        "generation_prompt_version": PROMPT_VERSION,
-        "generation_prompt_hash": digest(SYSTEM_PROMPT),
+        "generation_prompt_version": prompt_version(config.get("prompt_variant", "default")),
+        "generation_prompt_hash": digest(system_prompt(config.get("prompt_variant", "default"))),
+        "prompt_variant": config.get("prompt_variant", "default"),
     }
 
 
